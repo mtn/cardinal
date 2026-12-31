@@ -35,6 +35,7 @@ function App() {
   const {
     state,
     searchParams,
+    resultsAreCurrent,
     updateSearchParams,
     queueSearch,
     queueDirectorySearch,
@@ -75,6 +76,7 @@ function App() {
     sortState,
     displayedResults,
     displayedResultsVersion,
+    isSorting,
     sortThreshold,
     setSortThreshold,
     sortDisabledTooltip,
@@ -97,14 +99,21 @@ function App() {
     moveSelection,
   } = useSelection(displayedResults, displayedResultsVersion, virtualListRef);
 
+  const hasCurrentResults = resultsAreCurrent && !isSorting && displayedResults.length > 0;
+  const hasMatches = hasCurrentResults && currentQuery.trim() !== '';
+  const selectFirstRow = useCallback(() => selectSingleRow(0), [selectSingleRow]);
+  useEffect(() => {
+    if (!resultsAreCurrent) clearSelection();
+  }, [resultsAreCurrent, clearSelection]);
+
   const navigateFromSearchToResults = useCallback(() => {
-    if (displayedResults.length === 0) {
+    if (!hasCurrentResults || !virtualListRef.current?.getItem(0)) {
       return;
     }
 
-    selectSingleRow(0);
+    moveSelection(1);
     searchInputRef.current?.blur();
-  }, [displayedResults.length, selectSingleRow]);
+  }, [hasCurrentResults, moveSelection]);
 
   const {
     activeTab,
@@ -127,7 +136,11 @@ function App() {
     queueSearch,
     queueDirectorySearch,
     onNavigateFromSearchToResults: navigateFromSearchToResults,
-    onLaunchApplication: sortState ? undefined : openResultPath,
+    onOpenSelection:
+      hasMatches && selectedIndices.length === 1 && selectedPaths.length === 1
+        ? () => openResultPath(selectedPaths[0])
+        : undefined,
+    onLaunchApplication: sortState || selectedIndices.length ? undefined : openResultPath,
   });
   const { filteredEvents } = useRecentFSEvents({
     caseSensitive,
@@ -366,8 +379,9 @@ function App() {
     t('app.fullDiskAccess.steps.three'),
   ];
   const openSettingsLabel = t('app.fullDiskAccess.openSettings');
+  const autoSelectFirst = isSearchFocused && hasMatches && selectedIndices.length === 0;
   const resultsContainerClassName = `results-container${
-    isSearchFocused ? ' results-container--search-focused' : ''
+    isSearchFocused && !hasMatches ? ' results-container--search-focused' : ''
   }`;
 
   return (
@@ -425,6 +439,7 @@ function App() {
               overscan={OVERSCAN_ROW_COUNT}
               renderRow={renderRow}
               onScrollSync={handleHorizontalSync}
+              onFirstRowReady={autoSelectFirst ? selectFirstRow : undefined}
               sortState={sortState}
               onSortToggle={handleSortToggle}
               sortDisabled={sortButtonsDisabled}

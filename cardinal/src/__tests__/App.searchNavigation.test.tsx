@@ -1,13 +1,21 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { forwardRef } from 'react';
-import type { CSSProperties, ChangeEvent, FocusEventHandler, KeyboardEvent, Ref } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { invoke } from '@tauri-apps/api/core';
 import App from '../App';
+import { FilesTabContent } from '../components/FilesTabContent';
+import { DIRECTORY_SCOPE_OPEN_STORAGE_KEY } from '../hooks/useFileSearch';
+import { SearchStatusCode } from '../types/ipc';
 
 const mocks = vi.hoisted(() => ({
-  filesTabContentProps: vi.fn(),
   navigateSearchHistory: vi.fn(),
-  selectSingleRow: vi.fn(),
+}));
+
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
+vi.mock('../components/FilesTabContent', { spy: true });
+vi.mock('../runtime/tauriEventRuntime', () => ({
+  subscribeIconUpdate: vi.fn(),
+  subscribeQuickLookKeydown: vi.fn(),
 }));
 
 vi.mock('react-i18next', () => ({
@@ -20,59 +28,8 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 
-vi.mock('../components/SearchBar', () => ({
-  SearchBar: ({
-    inputRef,
-    value,
-    onChange,
-    onKeyDown,
-    onFocus,
-    onBlur,
-  }: {
-    inputRef: Ref<HTMLInputElement>;
-    value: string;
-    onChange: (event: ChangeEvent<HTMLInputElement>) => void;
-    onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
-    onFocus: FocusEventHandler<HTMLInputElement>;
-    onBlur: FocusEventHandler<HTMLInputElement>;
-  }) => (
-    <input
-      data-testid="search-input"
-      ref={inputRef}
-      value={value}
-      onChange={onChange}
-      onKeyDown={onKeyDown}
-      onFocus={onFocus}
-      onBlur={onBlur}
-    />
-  ),
-}));
-
-vi.mock('../components/FileRow', () => ({
-  FileRow: () => <div data-testid="file-row" />,
-}));
-
-vi.mock('../components/FilesTabContent', () => ({
-  FilesTabContent: ({
-    currentDirectoryQuery,
-    currentQuery,
-    renderRow,
-  }: {
-    currentDirectoryQuery: string;
-    currentQuery: string;
-    renderRow: (
-      rowIndex: number,
-      item: { path: string } | undefined,
-      rowStyle: CSSProperties,
-    ) => React.ReactNode;
-  }) => {
-    mocks.filesTabContentProps({ currentDirectoryQuery, currentQuery });
-    return (
-      <div data-testid="files-tab-content">
-        {renderRow(0, { path: '/first-result' }, {} as CSSProperties)}
-      </div>
-    );
-  },
+vi.mock('../components/MiddleEllipsisHighlight', () => ({
+  MiddleEllipsisHighlight: () => null,
 }));
 
 vi.mock('../components/PermissionOverlay', () => ({
@@ -90,40 +47,6 @@ vi.mock('../components/StatusBar', () => ({
 vi.mock('../components/FSEventsPanel', () => ({
   default: forwardRef(function MockFSEventsPanel(_props, _ref) {
     return null;
-  }),
-}));
-
-vi.mock('../hooks/useFileSearch', () => ({
-  useFileSearch: () => ({
-    state: {
-      results: [101, 202],
-      resultsVersion: 1,
-      scannedFiles: 0,
-      processedEvents: 0,
-      rescanErrors: 0,
-      currentQuery: 'needle',
-      currentDirectoryQuery: 'Work/Docs',
-      highlightTerms: [],
-      showLoadingUI: false,
-      initialFetchCompleted: true,
-      durationMs: 0,
-      resultCount: 2,
-      searchError: null,
-      lifecycleState: 'Ready',
-    },
-    searchParams: {
-      query: 'needle',
-      directoryQuery: 'Work/Docs',
-      directoryScopeOpen: true,
-      caseSensitive: false,
-    },
-    updateSearchParams: vi.fn(),
-    queueSearch: vi.fn(),
-    queueDirectorySearch: vi.fn(),
-    queueDirectoryScopeOpen: vi.fn(),
-    handleStatusUpdate: vi.fn(),
-    setLifecycleState: vi.fn(),
-    requestRescan: vi.fn(),
   }),
 }));
 
@@ -157,35 +80,6 @@ vi.mock('../hooks/useEventColumnWidths', () => ({
 vi.mock('../hooks/useRecentFSEvents', () => ({
   useRecentFSEvents: () => ({
     filteredEvents: [],
-  }),
-}));
-
-vi.mock('../hooks/useRemoteSort', () => ({
-  DEFAULT_SORTABLE_RESULT_THRESHOLD: 20000,
-  useRemoteSort: () => ({
-    sortState: null,
-    displayedResults: [101, 202],
-    displayedResultsVersion: 1,
-    sortThreshold: 20000,
-    setSortThreshold: vi.fn(),
-    canSort: true,
-    isSorting: false,
-    sortDisabledTooltip: null,
-    sortButtonsDisabled: false,
-    handleSortToggle: vi.fn(),
-  }),
-}));
-
-vi.mock('../hooks/useSelection', () => ({
-  useSelection: () => ({
-    selectedIndices: [],
-    selectedIndicesRef: { current: [] },
-    activeRowIndex: null,
-    selectedPaths: [],
-    handleRowSelect: vi.fn(),
-    selectSingleRow: mocks.selectSingleRow,
-    clearSelection: vi.fn(),
-    moveSelection: vi.fn(),
   }),
 }));
 
@@ -234,10 +128,6 @@ vi.mock('../hooks/useAppWindowListeners', () => ({
   useAppWindowListeners: () => ({ isWindowFocused: true }),
 }));
 
-vi.mock('../hooks/useAppHotkeys', () => ({
-  useAppHotkeys: () => undefined,
-}));
-
 vi.mock('../hooks/useContextMenu', () => ({
   useContextMenu: () => ({
     showContextMenu: vi.fn(),
@@ -245,46 +135,109 @@ vi.mock('../hooks/useContextMenu', () => ({
   }),
 }));
 
-vi.mock('../hooks/useStableEvent', () => ({
-  useStableEvent: <T extends (...args: any[]) => any>(handler: T): T => handler,
-}));
-
 describe('App search result keyboard navigation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.navigateSearchHistory.mockReturnValue(null);
-  });
-
-  it('passes main query and folder scope separately to the files tab content', () => {
-    render(<App />);
-
-    expect(mocks.filesTabContentProps).toHaveBeenLastCalledWith({
-      currentDirectoryQuery: 'Work/Docs',
-      currentQuery: 'needle',
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100);
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'get_app_status') return 'Ready';
+      if (command === 'search') {
+        const { query } = args as { query: string | null };
+        const results = query === 'none' ? [] : query ? [101, 202] : [303];
+        return { results, statusCode: SearchStatusCode.OK };
+      }
+      if (command === 'get_nodes_info') {
+        const paths: Record<number, string> = {
+          101: '/first-result',
+          202: '/second-result',
+          303: '/unfiltered',
+        };
+        return (args as { results: number[] }).results.map((id) => ({ path: paths[id] }));
+      }
+      if (command === 'get_sorted_view') return [202, 101];
     });
   });
 
-  it('selects the first result and blurs the search input when ArrowDown reaches the history tail', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    window.localStorage.removeItem(DIRECTORY_SCOPE_OPEN_STORAGE_KEY);
+  });
+
+  const selectedPaths = () =>
+    Array.from(document.querySelectorAll('.row-selected[aria-selected="true"]'), (row) =>
+      row.getAttribute('data-row-path'),
+    );
+
+  const renderSearch = async (query = 'needle') => {
     render(<App />);
+    await screen.findByTitle('/unfiltered');
+    const input = screen.getByLabelText('search.aria.searchInput');
+    act(() => input.focus());
+    if (query) {
+      fireEvent.change(input, { target: { value: query } });
+      await waitFor(() => expect(selectedPaths()).toEqual(['/first-result']));
+    }
+    return input;
+  };
 
-    const input = screen.getByTestId('search-input');
-    act(() => {
-      input.focus();
-    });
-    expect(document.activeElement).toBe(input);
+  it('passes main query and folder scope separately to the files tab content', async () => {
+    await renderSearch();
+    fireEvent.click(screen.getByRole('button', { name: 'search.options.directoryScope' }));
+    const scope = screen.getByRole('textbox', { name: 'search.options.directoryScope' });
+    fireEvent.change(scope, { target: { value: 'Work/Docs' } });
+    await waitFor(() =>
+      expect(vi.mocked(FilesTabContent).mock.lastCall?.[0]).toMatchObject({
+        currentDirectoryQuery: 'Work/Docs',
+        currentQuery: 'needle',
+      }),
+    );
+  });
 
-    act(() => {
-      fireEvent.keyDown(input, {
-        key: 'ArrowDown',
-        altKey: false,
-        ctrlKey: false,
-        metaKey: false,
-        shiftKey: false,
-      });
-    });
+  it('selects the first loaded result without stealing focus or opening it until Return', async () => {
+    const input = await renderSearch();
+    expect(input).toHaveFocus();
+    expect(invoke).not.toHaveBeenCalledWith('open_path', expect.anything());
+    vi.mocked(invoke).mockClear();
+    fireEvent.keyDown(input, { key: 'Enter', repeat: true });
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+    expect(invoke).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('open_path', { path: '/first-result' });
+  });
 
+  it('moves down from the default selection at the history tail and opens that row', async () => {
+    const input = await renderSearch();
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
     expect(mocks.navigateSearchHistory).toHaveBeenCalledWith('newer');
-    expect(mocks.selectSingleRow).toHaveBeenCalledWith(0);
-    expect(document.activeElement).not.toBe(input);
+    expect(input).not.toHaveFocus();
+    expect(selectedPaths()).toEqual(['/second-result']);
+    fireEvent.keyDown(document.body, { key: 'Enter' });
+    expect(invoke).toHaveBeenCalledWith('open_path', { path: '/second-result' });
+  });
+
+  it('uses the first displayed result after sorting', async () => {
+    const input = await renderSearch();
+    fireEvent.click(screen.getByRole('button', { name: 'columns.filename' }));
+    await waitFor(() => expect(selectedPaths()).toEqual(['/second-result']));
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(invoke).toHaveBeenCalledWith('open_path', { path: '/second-result' });
+  });
+
+  it('does not open the previous selection while another search is pending', async () => {
+    const input = await renderSearch();
+    fireEvent.change(input, { target: { value: 'none' } });
+    expect(selectedPaths()).toEqual([]);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await screen.findByText('stateDisplay.emptyTitle');
+    expect(invoke).not.toHaveBeenCalledWith('open_path', expect.anything());
+  });
+
+  it('leaves a blank search unselected until ArrowDown', async () => {
+    const input = await renderSearch('');
+    expect(selectedPaths()).toEqual([]);
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(selectedPaths()).toEqual(['/unfiltered']);
+    expect(input).not.toHaveFocus();
   });
 });

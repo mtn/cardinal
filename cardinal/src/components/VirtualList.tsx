@@ -39,6 +39,7 @@ type VirtualListProps = {
     rowStyle: CSSProperties,
   ) => React.ReactNode;
   onScrollSync: (scrollLeft: number) => void;
+  onFirstRowReady?: () => void;
 };
 
 // Virtualized list with lazy row hydration plus a short-lived frozen viewport during
@@ -52,6 +53,7 @@ export const VirtualList = forwardRef<VirtualListHandle, VirtualListProps>(funct
     overscan,
     renderRow,
     onScrollSync,
+    onFirstRowReady,
   },
   ref,
 ) {
@@ -248,6 +250,12 @@ export const VirtualList = forwardRef<VirtualListHandle, VirtualListProps>(funct
     renderedItems,
     viewportReady,
   });
+
+  // A result ID alone isn't selectable: its path arrives with the visible row data.
+  const firstRowReady = !frozenViewport && Boolean(getItemByRowIndex(0)?.path);
+  useEffect(() => {
+    if (firstRowReady) onFirstRowReady?.();
+  }, [firstRowReady, displayedResultsVersion, onFirstRowReady]);
 
   // ----- render -----
   return (

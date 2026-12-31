@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { MutableRefObject, RefObject } from 'react';
 import type { VirtualListHandle } from '../components/VirtualList';
 import type { SlabIndex } from '../types/slab';
@@ -140,7 +140,8 @@ export const useSelection = (
     selectedIndicesRef.current = selectedIndices;
   }, [selectedIndices]);
 
-  useEffect(() => {
+  // Drop the previous order's selection before the list reports a ready first row.
+  useLayoutEffect(() => {
     clearSelection();
   }, [resultsVersion, clearSelection]);
 

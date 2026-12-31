@@ -197,6 +197,7 @@ const activeDirectoryQuery = ({ directoryQuery, directoryScopeOpen }: SearchPara
 type UseFileSearchResult = {
   state: SearchState;
   searchParams: SearchParams;
+  resultsAreCurrent: boolean;
   updateSearchParams: (patch: Partial<SearchParams>) => void;
   queueSearch: (query: string, options?: QueueSearchOptions) => void;
   queueDirectorySearch: (directoryQuery: string, options?: QueueSearchOptions) => void;
@@ -212,6 +213,7 @@ export function useFileSearch(): UseFileSearchResult {
     directoryScopeOpen: readStoredDirectoryScopeOpen(),
   }));
   const [state, dispatch] = useReducer(reducer, initialSearchState);
+  const [resultsAreCurrent, setResultsAreCurrent] = useState(false);
   const latestSearchRef = useRef<SearchParams>(initialSearchParamsForHook);
   // `search-cancellation` maintains an atomic counter
   // and will auto-increment for each search request
@@ -228,6 +230,8 @@ export function useFileSearch(): UseFileSearchResult {
   );
 
   const updateSearchParams = useCallback((patch: Partial<SearchParams>) => {
+    // The old rows can still be visible during debounce and while the next search runs.
+    setResultsAreCurrent(false);
     topApplication.current = null;
     latestSearchRef.current = { ...latestSearchRef.current, ...patch };
     if (patch.directoryScopeOpen !== undefined) {
@@ -336,10 +340,12 @@ export function useFileSearch(): UseFileSearchResult {
         },
       });
 
-      // An edit may still be debouncing, before its request version changes.
-      if (latestSearchRef.current === nextSearch && rawResults.topApplication) {
-        topApplication.current = rawResults.topApplication;
-        options?.onApplicationMatch?.(rawResults.topApplication);
+      if (latestSearchRef.current === nextSearch) {
+        setResultsAreCurrent(true);
+        if (rawResults.topApplication) {
+          topApplication.current = rawResults.topApplication;
+          options?.onApplicationMatch?.(rawResults.topApplication);
+        }
       }
     } catch (error) {
       console.error('Search failed:', error);
@@ -438,6 +444,7 @@ export function useFileSearch(): UseFileSearchResult {
   return {
     state,
     searchParams,
+    resultsAreCurrent,
     updateSearchParams,
     queueSearch,
     queueDirectorySearch,

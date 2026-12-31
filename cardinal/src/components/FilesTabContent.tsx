@@ -32,6 +32,7 @@ type FilesTabContentProps = {
     rowStyle: CSSProperties,
   ) => ReactNode;
   onScrollSync: (scrollLeft: number) => void;
+  onFirstRowReady?: () => void;
   sortState: SortState;
   onSortToggle: (sortKey: SortKey) => void;
   sortDisabled: boolean;
@@ -54,6 +55,7 @@ export function FilesTabContent({
   overscan,
   renderRow,
   onScrollSync,
+  onFirstRowReady,
   sortState,
   onSortToggle,
   sortDisabled,
@@ -88,6 +90,7 @@ export function FilesTabContent({
             overscan={overscan}
             renderRow={renderRow}
             onScrollSync={onScrollSync}
+            onFirstRowReady={onFirstRowReady}
           />
         )}
       </div>

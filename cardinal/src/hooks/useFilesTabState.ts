@@ -12,6 +12,7 @@ type UseFilesTabStateOptions = {
   queueDirectorySearch: (directoryQuery: string, options?: QueueSearchOptions) => void;
   maxSearchHistoryEntries?: number;
   onNavigateFromSearchToResults?: () => void;
+  onOpenSelection?: () => void;
   onLaunchApplication?: (path: string) => void;
 };
 
@@ -43,6 +44,7 @@ export function useFilesTabState({
   queueDirectorySearch,
   maxSearchHistoryEntries = 50,
   onNavigateFromSearchToResults,
+  onOpenSelection,
   onLaunchApplication,
 }: UseFilesTabStateOptions): UseFilesTabStateResult {
   const [activeTab, setActiveTab] = useState<StatusTabKey>('files');
@@ -100,10 +102,16 @@ export function useFilesTabState({
 
       if (event.key === 'Enter') {
         if (event.repeat || event.nativeEvent?.isComposing || event.keyCode === 229) return;
+        const plainReturn = !hasModifierKey(event);
+        if (plainReturn && onOpenSelection) {
+          event.preventDefault();
+          onOpenSelection();
+          return;
+        }
         const input = event.currentTarget;
         const query = input.value;
         const options: QueueSearchOptions = { immediate: true };
-        if (onLaunchApplication && !hasModifierKey(event)) {
+        if (plainReturn && onLaunchApplication) {
           options.onApplicationMatch = (path) => {
             if (input.matches(':focus') && input.value === query) onLaunchApplication(path);
           };
@@ -123,7 +131,7 @@ export function useFilesTabState({
       event.preventDefault();
       handleHistoryNavigation(event.key === 'ArrowUp' ? 'older' : 'newer');
     },
-    [activeTab, handleHistoryNavigation, onLaunchApplication, submitFilesQuery],
+    [activeTab, handleHistoryNavigation, onOpenSelection, onLaunchApplication, submitFilesQuery],
   );
 
   const onDirectoryInputKeyDown = useCallback(
