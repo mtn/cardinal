@@ -70,6 +70,17 @@ describe('useAppHotkeys', () => {
     });
   });
 
+  it('opens the selected row with Return but leaves input submission alone', () => {
+    renderHotkeys({ selectedPaths: ['/Applications/Safari.app'] });
+    const input = document.createElement('input');
+    document.body.append(input);
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(mockedOpenResultPath).not.toHaveBeenCalled();
+    input.remove();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(mockedOpenResultPath).toHaveBeenCalledExactlyOnceWith('/Applications/Safari.app');
+  });
+
   it('handles Meta+F, Meta+R, Meta+O, and Meta+C shortcuts on files tab', async () => {
     renderHotkeys();
 

@@ -69,6 +69,46 @@ describe('useFileSearch', () => {
     expect(result.current.state.resultCount).toBe(backendResults.length);
   });
 
+  it('launches a completed app match without running the same search twice', async () => {
+    mockSearchSuccess();
+    const { result } = await renderReadySearchHook();
+    const topApplication = '/System/Applications/System Settings.app';
+    const launch = vi.fn();
+    mockedInvoke.mockClear();
+    mockedInvoke.mockResolvedValueOnce({ ...searchResponse([1] as SlabIndex[]), topApplication });
+    await act(async () => result.current.queueSearch('settings', { immediate: true }));
+    expect(launch).not.toHaveBeenCalled();
+    act(() => {
+      result.current.queueSearch('settings', { immediate: true, onApplicationMatch: launch });
+    });
+    expect(launch).toHaveBeenCalledWith(topApplication);
+    expect(mockedInvoke).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for the submitted query and never launches stale or file-only results', async () => {
+    mockSearchSuccess();
+    const { result } = await renderReadySearchHook();
+    const launch = vi.fn();
+    const submit = (q: string) =>
+      result.current.queueSearch(q, { immediate: true, onApplicationMatch: launch });
+    const response = {
+      ...searchResponse([1] as SlabIndex[]),
+      topApplication: '/Applications/Safari.app',
+    };
+    mockedInvoke.mockResolvedValueOnce(response);
+    await act(async () => {
+      submit('saf');
+      result.current.queueSearch('notes');
+    });
+    expect(launch).not.toHaveBeenCalled();
+    mockedInvoke.mockResolvedValueOnce(searchResponse([3] as SlabIndex[]));
+    await act(async () => submit('notes'));
+    expect(launch).not.toHaveBeenCalled();
+    mockedInvoke.mockResolvedValueOnce(response);
+    await act(async () => submit('safari'));
+    expect(launch).toHaveBeenCalledExactlyOnceWith(response.topApplication);
+  });
+
   it('ignores results when backend returns CANCELLED status', async () => {
     const initialResults = [1, 2, 3] as SlabIndex[];
     mockSearchSuccess(initialResults);

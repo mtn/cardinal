@@ -362,7 +362,15 @@ pub fn run_background_event_loop(
                     result_tx
                 } = job.expect("Search channel closed");
                 let opts = SearchOptions::from(options);
-                let payload = cache.search_query_with_options(query, opts, cancellation_token);
+                let apps = crate::applications::matches(&cache, &query, opts);
+                let payload = cache.search_query_with_options(query, opts, cancellation_token)
+                    .map(|mut outcome| {
+                        let top_app = outcome.nodes.as_mut().and_then(|nodes| {
+                            crate::applications::promote(nodes, &apps);
+                            cache.node_path(*apps.first()?)
+                        });
+                        (outcome, top_app)
+                    });
                 result_tx.send(payload).expect("Failed to send result");
             }
             recv(node_info_rx) -> request => {

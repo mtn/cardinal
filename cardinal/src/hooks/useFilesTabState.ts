@@ -2,12 +2,8 @@ import { useCallback, useState } from 'react';
 import type { ChangeEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { StatusTabKey } from '../components/StatusBar';
 import { hasModifierKey } from '../utils/keyboard';
+import type { QueueSearchOptions } from './useFileSearch';
 import { useSearchHistory } from './useSearchHistory';
-
-type QueueSearchOptions = {
-  immediate?: boolean;
-  onSearchCommitted?: () => void;
-};
 
 type UseFilesTabStateOptions = {
   searchQuery: string;
@@ -16,6 +12,7 @@ type UseFilesTabStateOptions = {
   queueDirectorySearch: (directoryQuery: string, options?: QueueSearchOptions) => void;
   maxSearchHistoryEntries?: number;
   onNavigateFromSearchToResults?: () => void;
+  onLaunchApplication?: (path: string) => void;
 };
 
 type UseFilesTabStateResult = {
@@ -46,6 +43,7 @@ export function useFilesTabState({
   queueDirectorySearch,
   maxSearchHistoryEntries = 50,
   onNavigateFromSearchToResults,
+  onLaunchApplication,
 }: UseFilesTabStateOptions): UseFilesTabStateResult {
   const [activeTab, setActiveTab] = useState<StatusTabKey>('files');
   const [isSearchFocused, setIsSearchFocused] = useState(false);
@@ -66,9 +64,9 @@ export function useFilesTabState({
   }, []);
 
   const submitFilesQuery = useCallback(
-    (query: string, options?: { immediate?: boolean }) => {
+    (query: string, options?: QueueSearchOptions) => {
       queueSearch(query, {
-        immediate: options?.immediate,
+        ...options,
         onSearchCommitted: () => updateHistoryFromInput(query),
       });
     },
@@ -101,7 +99,16 @@ export function useFilesTabState({
       }
 
       if (event.key === 'Enter') {
-        submitFilesQuery(event.currentTarget.value, { immediate: true });
+        if (event.repeat || event.nativeEvent?.isComposing || event.keyCode === 229) return;
+        const input = event.currentTarget;
+        const query = input.value;
+        const options: QueueSearchOptions = { immediate: true };
+        if (onLaunchApplication && !hasModifierKey(event)) {
+          options.onApplicationMatch = (path) => {
+            if (input.matches(':focus') && input.value === query) onLaunchApplication(path);
+          };
+        }
+        submitFilesQuery(query, options);
         return;
       }
 
@@ -116,7 +123,7 @@ export function useFilesTabState({
       event.preventDefault();
       handleHistoryNavigation(event.key === 'ArrowUp' ? 'older' : 'newer');
     },
-    [activeTab, handleHistoryNavigation, submitFilesQuery],
+    [activeTab, handleHistoryNavigation, onLaunchApplication, submitFilesQuery],
   );
 
   const onDirectoryInputKeyDown = useCallback(

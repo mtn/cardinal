@@ -37,9 +37,10 @@ type SearchParams = {
 
 export const DIRECTORY_SCOPE_OPEN_STORAGE_KEY = 'cardinal.search.directoryScopeOpen';
 
-type QueueSearchOptions = {
+export type QueueSearchOptions = {
   immediate?: boolean;
   onSearchCommitted?: () => void;
+  onApplicationMatch?: (path: string) => void;
 };
 
 type SearchAction =
@@ -216,6 +217,7 @@ export function useFileSearch(): UseFileSearchResult {
   // and will auto-increment for each search request
   // so this only serves as a defence-in-depth
   const searchVersionRef = useRef(0);
+  const topApplication = useRef<string | null>(null);
   const hasInitialSearchRunRef = useRef(false);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const loadingDelayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -226,6 +228,7 @@ export function useFileSearch(): UseFileSearchResult {
   );
 
   const updateSearchParams = useCallback((patch: Partial<SearchParams>) => {
+    topApplication.current = null;
     latestSearchRef.current = { ...latestSearchRef.current, ...patch };
     if (patch.directoryScopeOpen !== undefined) {
       persistDirectoryScopeOpen(patch.directoryScopeOpen);
@@ -269,9 +272,8 @@ export function useFileSearch(): UseFileSearchResult {
     cancelTimer(loadingDelayTimerRef);
   }, []);
 
-  const handleSearch = useCallback(async (overrides: Partial<SearchParams> = {}) => {
-    const nextSearch = { ...latestSearchRef.current, ...overrides };
-    latestSearchRef.current = nextSearch;
+  const handleSearch = useCallback(async (options?: QueueSearchOptions) => {
+    const nextSearch = latestSearchRef.current;
     // the backend already has search version cancellation
     // but we keep the check at frontend to make sure that
     // the UI always reflects the latest request
@@ -333,6 +335,12 @@ export function useFileSearch(): UseFileSearchResult {
           highlightTerms,
         },
       });
+
+      // An edit may still be debouncing, before its request version changes.
+      if (latestSearchRef.current === nextSearch && rawResults.topApplication) {
+        topApplication.current = rawResults.topApplication;
+        options?.onApplicationMatch?.(rawResults.topApplication);
+      }
     } catch (error) {
       console.error('Search failed:', error);
 
@@ -362,17 +370,25 @@ export function useFileSearch(): UseFileSearchResult {
 
   const queueSearchParams = useCallback(
     (patch: Partial<SearchParams>, options?: QueueSearchOptions) => {
+      if (
+        options?.onApplicationMatch &&
+        topApplication.current &&
+        patch.query === latestSearchRef.current.query
+      ) {
+        options.onApplicationMatch(topApplication.current);
+        return;
+      }
       updateSearchParams(patch);
       cancelPendingSearches();
       if (options?.immediate) {
         options.onSearchCommitted?.();
-        void handleSearch(patch);
+        void handleSearch(options);
         return;
       }
 
       debounceTimerRef.current = setTimeout(() => {
         options?.onSearchCommitted?.();
-        handleSearch(patch);
+        void handleSearch(options);
       }, SEARCH_DEBOUNCE_MS);
     },
     [cancelPendingSearches, handleSearch, updateSearchParams],
@@ -403,7 +419,7 @@ export function useFileSearch(): UseFileSearchResult {
 
   useEffect(() => {
     if (!hasInitialSearchRunRef.current) {
-      void handleSearch({ query: '' });
+      void handleSearch();
       return;
     }
 

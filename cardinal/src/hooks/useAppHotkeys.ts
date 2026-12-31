@@ -106,6 +106,18 @@ export function useAppHotkeys({
       return false;
     }
 
+    if (
+      event.key === 'Enter' &&
+      !event.repeat &&
+      !hasModifierKey(event) &&
+      selectedPaths.length === 1 &&
+      !target?.closest?.('button, a')
+    ) {
+      event.preventDefault();
+      openResultPath(selectedPaths[0]);
+      return true;
+    }
+
     const isSpaceKey = event.code === 'Space' || event.key === ' ';
     if (isSpaceKey) {
       if (event.repeat || !selectedIndicesRef.current.length) {

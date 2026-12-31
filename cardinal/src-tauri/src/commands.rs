@@ -54,7 +54,7 @@ pub struct SearchJob {
     pub query: SearchQuery,
     pub options: SearchOptionsPayload,
     pub cancellation_token: CancellationToken,
-    pub result_tx: Sender<Result<SearchOutcome>>,
+    pub result_tx: Sender<Result<(SearchOutcome, Option<std::path::PathBuf>)>>,
 }
 
 #[derive(Debug, Clone)]
@@ -223,6 +223,7 @@ pub struct NodeInfo {
 #[serde(rename_all = "camelCase")]
 pub struct SearchResponse {
     pub results: Vec<SlabIndex>,
+    pub top_application: Option<std::path::PathBuf>,
     pub highlights: Vec<String>,
     pub status_code: u8,
 }
@@ -313,7 +314,7 @@ pub async fn search(
             return Err(format!("Failed to receive search result: {e:?}"));
         }
     }
-    .map(|SearchOutcome { nodes, highlights }| {
+    .map(|(SearchOutcome { nodes, highlights }, top_application)| {
         let (status_code, results) = match nodes {
             Some(list) => (SearchResponse::OK, list),
             None => {
@@ -324,6 +325,7 @@ pub async fn search(
         };
         SearchResponse {
             results,
+            top_application,
             highlights,
             status_code,
         }
@@ -444,9 +446,12 @@ pub async fn open_in_finder(path: String) {
 }
 
 #[tauri::command]
-pub async fn open_path(path: String) {
-    if let Err(e) = Command::new("open").arg("--").arg(&path).spawn() {
-        error!("Failed to open path: {e}");
+pub async fn open_path(app: AppHandle, path: String) {
+    match Command::new("open").arg("--").arg(&path).status() {
+        Ok(status) if !status.success() => error!("open exited with {status}"),
+        Ok(_) if path.ends_with(".app") => hide_main_window_impl(&app),
+        Ok(_) => {}
+        Err(e) => error!("Failed to open path: {e}"),
     }
 }
 

@@ -127,6 +127,7 @@ function App() {
     queueSearch,
     queueDirectorySearch,
     onNavigateFromSearchToResults: navigateFromSearchToResults,
+    onLaunchApplication: sortState ? undefined : openResultPath,
   });
   const { filteredEvents } = useRecentFSEvents({
     caseSensitive,

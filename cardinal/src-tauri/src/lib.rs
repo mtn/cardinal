@@ -1,3 +1,4 @@
+mod applications;
 mod background;
 mod commands;
 mod lifecycle;
@@ -34,7 +35,7 @@ use std::{
 use tauri::{Emitter, Manager, RunEvent, WindowEvent};
 use tracing::{info, level_filters::LevelFilter, warn};
 use tracing_subscriber::EnvFilter;
-use window_controls::{activate_window, hide_window};
+use window_controls::{hide_window, trigger_quick_launch};
 
 static DB_PATH: OnceCell<PathBuf> = OnceCell::new();
 pub(crate) static LOGIC_START: OnceCell<Sender<LogicStartConfig>> = OnceCell::new();
@@ -209,7 +210,7 @@ pub fn run() -> Result<()> {
                 // On macOS, clicking the Dock icon should bring the main window back even if the
                 // app still "has windows" but they are hidden.
                 if let Some(window) = app_handle.get_webview_window("main") {
-                    activate_window(&window);
+                    trigger_quick_launch(&window);
                 } else {
                     warn!("Reopen requested but main window is unavailable");
                 }

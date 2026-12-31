@@ -28,6 +28,7 @@ type HookProps = {
     },
   ) => void;
   onNavigateFromSearchToResults?: () => void;
+  onLaunchApplication?: (path: string) => void;
 };
 
 describe('useFilesTabState', () => {
@@ -183,6 +184,34 @@ describe('useFilesTabState', () => {
       } as ChangeEvent<HTMLInputElement>);
     });
     expect(queueDirectorySearch).not.toHaveBeenCalled();
+  });
+
+  it('only launches for plain Return while the submitted input stays focused', () => {
+    const launch = vi.fn();
+    const { result } = renderFilesTabState({ onLaunchApplication: launch });
+    const input = document.createElement('input');
+    document.body.append(input);
+    input.value = 'settings';
+    input.focus();
+    const enter = (patch = {}) =>
+      result.current.onSearchInputKeyDown({
+        key: 'Enter',
+        currentTarget: input,
+        ...patch,
+      } as ReactKeyboardEvent<HTMLInputElement>);
+    enter({ nativeEvent: { isComposing: true } });
+    enter({ repeat: true });
+    expect(queueSearch).not.toHaveBeenCalled();
+    enter({ metaKey: true });
+    expect(queueSearch.mock.calls[0][1].onApplicationMatch).toBeUndefined();
+    enter();
+    const match = queueSearch.mock.calls[1][1].onApplicationMatch;
+    match('/System/Applications/System Settings.app');
+    expect(launch).toHaveBeenCalledTimes(1);
+    input.blur();
+    match('/System/Applications/System Settings.app');
+    expect(launch).toHaveBeenCalledTimes(1);
+    input.remove();
   });
 
   it('handles Enter and history navigation keys on files tab', () => {

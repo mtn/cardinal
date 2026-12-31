@@ -31,6 +31,13 @@ Need a different language? Click the ⚙️ button in the status bar to switch i
 
 ### Search basics
 
+In this fork, plain case-insensitive searches put installed apps first. Try `saf`,
+`system settings`, `system preferences`, or `gc` (Google Chrome). Cardinal uses
+its existing index of `/Applications`, `/System/Applications`, `~/Applications`
+and their `Utilities` folders. Exact names beat prefixes, other name matches,
+then aliases and initials. Ordinary files follow in their original order.
+Use a filter, a folder scope or case-sensitive search to bypass app ranking.
+
 Cardinal now speaks an Everything-compatible syntax layer on top of the classic substring/prefix tricks:
 
 - `report draft` – space acts as `AND`, so you only see files whose names contain both tokens.
@@ -51,6 +58,8 @@ For the supported operator catalog—including boolean grouping, folder scoping,
 - `Cmd+Shift+Space` – toggle the Cardinal window globally via the quick-launch hotkey.
 - `Cmd+,` – open Preferences.
 - `Esc` – hide the Cardinal window.
+- `Return` – launch the top matching app from the search bar (unless manually sorted),
+  or open a single selected result. Launching an app hides Cardinal.
 - `ArrowUp`/`ArrowDown` – move the selection.
 - `Shift+ArrowUp`/`Shift+ArrowDown` – extend the selection.
 - `Space` – Quick Look the currently selected row without leaving Cardinal.

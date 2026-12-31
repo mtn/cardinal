@@ -550,6 +550,14 @@ impl SearchCache {
         self.node_index_for_path_with_case(path, false)
     }
 
+    /// Iterate the indexed direct children without walking the disk or expanding metadata.
+    pub fn children_of(&self, path: &Path) -> impl Iterator<Item = (SlabIndex, &SlabNode)> {
+        self.node_index_for_path(path)
+            .into_iter()
+            .flat_map(|parent| self.file_nodes[parent].children.iter())
+            .map(|&index| (index, &self.file_nodes[index]))
+    }
+
     pub(crate) fn node_index_for_path_with_case(
         &self,
         path: &Path,
