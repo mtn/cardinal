@@ -1,5 +1,5 @@
 use crate::commands::SearchState;
-use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, Runtime, WebviewWindow};
 use tracing::{error, info, warn};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,7 +35,33 @@ pub fn hide_window<R: Runtime>(window: &WebviewWindow<R>) -> bool {
     true
 }
 
+// AppKit's center() places the window above the vertical midpoint.
+fn centered_position(
+    origin: PhysicalPosition<i32>,
+    screen: PhysicalSize<u32>,
+    window: PhysicalSize<u32>,
+) -> PhysicalPosition<i32> {
+    PhysicalPosition::new(
+        origin.x + (screen.width.saturating_sub(window.width) / 2) as i32,
+        origin.y + (screen.height.saturating_sub(window.height) / 2) as i32,
+    )
+}
+
+pub fn center_search_window<R: Runtime>(window: &WebviewWindow<R>) {
+    if window.is_fullscreen().unwrap_or(false) || window.is_maximized().unwrap_or(false) {
+        return;
+    }
+    let (Ok(Some(screen)), Ok(size)) = (window.current_monitor(), window.outer_size()) else {
+        return;
+    };
+    let position = centered_position(*screen.position(), *screen.size(), size);
+    if let Err(err) = window.set_position(position) {
+        warn!(?err, "Failed to center search window");
+    }
+}
+
 pub fn trigger_quick_launch<R: Runtime>(window: &WebviewWindow<R>) {
+    center_search_window(window);
     activate_window(window);
 
     if let Err(err) = window.emit("quick_launch", ()) {
@@ -106,5 +132,28 @@ pub fn toggle_main_window_impl(app: &AppHandle) {
         }
     } else {
         warn!("Toggle requested but main window is unavailable");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn centers_search_on_both_axes_relative_to_the_display() {
+        let screen = PhysicalSize::new(2560, 1440);
+        let window = PhysicalSize::new(1200, 800);
+        assert_eq!(
+            centered_position(PhysicalPosition::new(0, 0), screen, window),
+            PhysicalPosition::new(680, 320)
+        );
+        assert_eq!(
+            centered_position(PhysicalPosition::new(-2560, 50), screen, window),
+            PhysicalPosition::new(-1880, 370)
+        );
+        assert_eq!(
+            centered_position(PhysicalPosition::new(0, 0), window, screen),
+            PhysicalPosition::new(0, 0)
+        );
     }
 }

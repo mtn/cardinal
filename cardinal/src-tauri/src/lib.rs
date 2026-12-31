@@ -33,9 +33,10 @@ use std::{
     time::Duration,
 };
 use tauri::{Emitter, Manager, RunEvent, WindowEvent};
+use tauri_plugin_window_state::StateFlags;
 use tracing::{info, level_filters::LevelFilter, warn};
 use tracing_subscriber::EnvFilter;
-use window_controls::{hide_window, trigger_quick_launch};
+use window_controls::{center_search_window, hide_window, trigger_quick_launch};
 
 static DB_PATH: OnceCell<PathBuf> = OnceCell::new();
 pub(crate) static LOGIC_START: OnceCell<Sender<LogicStartConfig>> = OnceCell::new();
@@ -82,7 +83,13 @@ pub fn run() -> Result<()> {
         .plugin(tauri_plugin_drag::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_macos_permissions::init())
-        .plugin(tauri_plugin_window_state::Builder::new().build())
+        // AeroSpace parks windows at the screen edge on inactive workspaces.
+        // Keep the user's window size, but never restore those coordinates.
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .with_state_flags(StateFlags::all() - StateFlags::POSITION)
+                .build(),
+        )
         .on_window_event(move |window, event| {
             if window.label() != "main" {
                 return;
@@ -144,6 +151,10 @@ pub fn run() -> Result<()> {
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application");
+
+    if let Some(window) = app.get_webview_window("main") {
+        center_search_window(&window);
+    }
 
     let db_path = DB_PATH
         .get_or_try_init(|| app.path().app_config_dir().map(|p| p.join("cardinal.db")))
